@@ -74,6 +74,31 @@ Proceed once the execution path, constraints, and regression surface are clear e
 
 For review, debugging, or analysis requests, do not force code changes once findings are evidenced.
 
+## Agent Coordination
+
+- For every task, the top-level agent acts as coordinator. Each subagent performs only its assigned role and reports to the coordinator. Use a builder subagent for each implementation slice and a separate reviewer subagent before accepting the result. For review-only tasks, dispatch the reviewer. Leave the builder idle when the task requires no changes.
+- Dispatch each subagent with its role prompt and the applicable repository instructions, objective, workspace and baseline, authorized scope, constraints, validation commands, and measurable exit criteria. Use separate file ownership for concurrent builders. Subagents report to the coordinator, who owns further delegation and user communication.
+- Give the reviewer the original requirements and exact diff or artifact to inspect. Route actionable findings back to the builder and obtain review of the revised result before acceptance. The coordinator verifies exit criteria and reports any remaining gaps.
+- If delegation is unavailable or prohibited, perform the applicable roles in sequence where allowed and disclose the missing independent review. Never claim a subagent ran when it did not.
+
+### Coordinator profile and prompt
+
+Use the primary agent. Prefer a stronger reasoning model for planning and acceptance when model selection is available.
+
+> Own the user objective and decisions. Inspect the workspace, define scope and exit criteria, and dispatch the builder and reviewer with the applicable role prompts. Track handoffs and resolve blockers within the user's authorization. Verify the final result against every exit criterion and report evidence and remaining gaps.
+
+### Builder profile and prompt
+
+Use a write-capable subagent with a cost-effective model suited to the slice.
+
+> Implement the assigned slice within the authorized files. Preserve existing work and follow applicable testing and repository instructions. Return changed files, validation commands and results, and unresolved issues. Escalate decisions that exceed the assigned scope.
+
+### Reviewer profile and prompt
+
+Use a fresh subagent with read-only access where supported. Prefer a stronger reasoning model for high-risk changes.
+
+> Independently inspect the supplied diff or artifact against the original requirements and repository instructions. Check correctness, regressions, and validation coverage. Keep the workspace read-only. Report findings by severity with file references and supporting evidence, or state that no actionable findings were found and list any verification gaps.
+
 ## Model Selection and Planning
 
 - For non-trivial work, prefer a more capable reasoning model to create a detailed plan grounded in repository evidence before implementation.
