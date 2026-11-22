@@ -70,7 +70,7 @@ sources:
 | `pull [--source NAME] [--add SKILL]` | Refresh already-adopted skills from their source repos. |
 | `discover [--source NAME]` | List skills available in a source but not yet in master. |
 | `add <skill> [--source NAME]` | Adopt a newly discovered skill into `master/skills/`. |
-| `sync` | `pull` all sources, then `link` all agents. |
+| `sync` | `pull` all sources, `link` all agents, then summarize the outcomes. |
 
 Typical flow after editing an instructions file or wanting upstream skill
 updates:

@@ -27,6 +27,7 @@ import os
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 import yaml
@@ -175,10 +176,11 @@ def link_one(src: Path, dst: Path) -> str:
 
 # ---------- link command ----------
 
-def cmd_link(args: argparse.Namespace) -> None:
+def cmd_link(args: argparse.Namespace) -> Counter[str]:
     cfg = load_config()
     manifest = load_manifest()
     agents = selected_agents(cfg, args.agent)
+    outcomes = Counter(agents=len(agents))
 
     for agent_name, agent in agents.items():
         print(f"[{agent_name}]")
@@ -189,23 +191,26 @@ def cmd_link(args: argparse.Namespace) -> None:
             src = MASTER_DIR / instr["master"]
             if not src.exists():
                 print(f"  [skip] master source missing: {src}", file=sys.stderr)
+                outcomes["missing_instructions"] += 1
             elif target_path.exists() and not target_path.is_symlink() and not contents_equal(target_path, src):
                 print(f"  [CONFLICT] {target_path} differs from master/{instr['master']}; "
                       f"not overwriting. Resolve with 'diff' then --force to overwrite.")
                 if not args.force:
-                    pass
+                    outcomes["conflicts"] += 1
                 else:
                     mode = link_one(src, target_path)
                     manifest[str(target_path)] = {"master": instr["master"], "mode": mode}
                     if mode == "copy":
                         manifest[str(target_path)]["hash"] = hash_path(target_path)
                     print(f"  [{mode}] (forced) {target_path} -> master/{instr['master']}")
+                    outcomes["instructions"] += 1
             else:
                 mode = link_one(src, target_path)
                 manifest[str(target_path)] = {"master": instr["master"], "mode": mode}
                 if mode == "copy":
                     manifest[str(target_path)]["hash"] = hash_path(target_path)
                 print(f"  [{mode}] {target_path} -> master/{instr['master']}")
+                outcomes["instructions"] += 1
 
         skills_dir = agent.get("skills_dir")
         if skills_dir:
@@ -220,14 +225,17 @@ def cmd_link(args: argparse.Namespace) -> None:
                     already_managed = manifest.get(str(dst), {}).get("master") == f"skills/{skill.name}"
                     if os.path.lexists(dst) and not is_link(dst) and not already_managed:
                         print(f"  [local] {dst.name} (agent-local skill, left untouched)")
+                        outcomes["local_skills"] += 1
                         continue
                     mode = link_one(skill, dst)
                     manifest[str(dst)] = {"master": f"skills/{skill.name}", "mode": mode}
                     if mode == "copy":
                         manifest[str(dst)]["hash"] = hash_path(dst)
                     print(f"  [{mode}] skills/{skill.name}")
+                    outcomes["skills"] += 1
 
     save_manifest(manifest)
+    return outcomes
 
 
 # ---------- status / diff ----------
@@ -355,7 +363,7 @@ def copy_skill(skill_src: Path, name: str) -> str:
     return "unchanged" if old_hash == new_hash else "updated"
 
 
-def cmd_pull(args: argparse.Namespace) -> None:
+def cmd_pull(args: argparse.Namespace) -> Counter[str]:
     """Update already-installed skills from their source repos.
 
     Multi-skill sources only touch skills already present in master/skills;
@@ -371,6 +379,7 @@ def cmd_pull(args: argparse.Namespace) -> None:
 
     (MASTER_DIR / "skills").mkdir(parents=True, exist_ok=True)
     installed = {p.name for p in (MASTER_DIR / "skills").iterdir() if p.is_dir()}
+    outcomes = Counter(sources=len(sources))
 
     for s in sources:
         name = s["name"]
@@ -379,25 +388,26 @@ def cmd_pull(args: argparse.Namespace) -> None:
         container = clone_dir / subdir if subdir else clone_dir
         mode = s.get("mode", "single")
 
+        if not container.exists():
+            print(f"  [warn] subdir not found in {name}: {subdir}", file=sys.stderr)
+            outcomes["missing_paths"] += 1
+            continue
+
         if mode == "multi":
-            if not container.exists():
-                print(f"  [warn] subdir not found in {name}: {subdir}", file=sys.stderr)
-                continue
             for child in find_skill_folders(container):
                 if child.name not in installed:
                     continue  # not yet adopted; see `discover` / `pull --add`
                 result = copy_skill(child, child.name)
                 print(f"  [{child.name}] {result}")
+                outcomes[result] += 1
         else:
-            skill_src = container
-            if not skill_src.exists():
-                print(f"  [warn] subdir not found in {name}: {subdir}", file=sys.stderr)
-                continue
-            result = copy_skill(skill_src, name)
+            result = copy_skill(container, name)
             print(f"  [{name}] {result}")
+            outcomes[result] += 1
 
     if args.add:
         cmd_add(argparse.Namespace(source=args.source, skill=args.add))
+    return outcomes
 
 
 def cmd_discover(args: argparse.Namespace) -> None:
@@ -486,8 +496,15 @@ def cmd_init(args: argparse.Namespace) -> None:
 
 
 def cmd_sync(args: argparse.Namespace) -> None:
-    cmd_pull(argparse.Namespace(source=None, add=None))
-    cmd_link(argparse.Namespace(agent=None, force=False))
+    pull = cmd_pull(argparse.Namespace(source=None, add=None))
+    link = cmd_link(argparse.Namespace(agent=None, force=False))
+
+    print("\nSync summary")
+    print(f"  Pull | Sources checked: {pull['sources']} | Skills: {pull['new']} new, "
+          f"{pull['updated']} updated, {pull['unchanged']} unchanged | Missing source paths: {pull['missing_paths']}")
+    print(f"  Link | Agents processed: {link['agents']} | Instructions applied: {link['instructions']} | "
+          f"Skills applied: {link['skills']} | Conflicts: {link['conflicts']} | "
+          f"Missing master instructions: {link['missing_instructions']} | Local skills kept: {link['local_skills']}")
 
 
 # ---------- CLI ----------

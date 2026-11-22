@@ -74,6 +74,12 @@ Proceed once the execution path, constraints, and regression surface are clear e
 
 For review, debugging, or analysis requests, do not force code changes once findings are evidenced.
 
+## System Specification
+
+- When the project has adopted [System Specification](https://github.com/ktjn/system-specification), read its specification and applicable workflow before changing behavior. Use the relevant requirements and contracts to scope the work.
+- If the intended behavior changes, update the specification and follow the project's approval gates before implementing. Record verification evidence against the affected requirements.
+- If the project has no System Specification, follow its existing workflow.
+
 ## Agent Coordination
 
 - For every task, the top-level agent acts as coordinator. Each subagent performs only its assigned role and reports to the coordinator. Use a builder subagent for each implementation slice and a separate reviewer subagent before accepting the result. For review-only tasks, dispatch the reviewer. Leave the builder idle when the task requires no changes.
