@@ -140,6 +140,7 @@ def make_junction(src: Path, dst: Path) -> bool:
     try:
         result = subprocess.run(
             ["cmd", "/c", "mklink", "/J", str(dst), str(src)],
+            check=False,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
@@ -313,7 +314,7 @@ def cmd_diff(args: argparse.Namespace) -> None:
             sys.exit(1)
         target_path = Path(instr["path"]).expanduser()
         src = MASTER_DIR / instr["master"]
-    subprocess.run(["diff", "-ru", str(src), str(target_path)])
+    subprocess.run(["diff", "-ru", str(src), str(target_path)], check=False)
 
 
 # ---------- skill sources (git) ----------
