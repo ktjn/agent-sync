@@ -75,3 +75,7 @@ sources:
     url: "https://github.com/GoogleChrome/modern-web-guidance-src.git"
     subdir: "skills-src"
     mode: multi
+  - name: code-simplifier
+    url: "https://github.com/getsentry/skills.git"
+    subdir: "skills/code-simplifier"
+    mode: single
