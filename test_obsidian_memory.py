@@ -19,7 +19,7 @@ readline.createInterface({input: process.stdin}).on('line', async line => {
         result = {protocolVersion: request.params.protocolVersion, capabilities: {tools: {}},
                   serverInfo: {name: 'fixture', version: '1'}};
     } else if (request.method === 'tools/list') {
-        result = {tools: ['search_notes', 'read_note', 'write_note'].map(name =>
+        result = {tools: ['search_notes', 'list_directory', 'read_note', 'write_note', 'patch_note'].map(name =>
             ({name, inputSchema: {type: 'object'}}))};
     } else if (request.method === 'tools/call') {
         const args = request.params.arguments;
@@ -30,7 +30,11 @@ readline.createInterface({input: process.stdin}).on('line', async line => {
             fs.writeFileSync(note, before + args.content);
         }
         const error = request.params.arguments.path === 'missing.md';
-        const text = error ? 'missing note' : JSON.stringify([process.argv.slice(2), request.params]);
+        const reply = args.oldString === 'stale' ? {success: false, message: 'No match'} :
+            request.params.name === 'patch_note' ?
+                {success: true, argv: process.argv.slice(2), call: request.params} :
+                [process.argv.slice(2), request.params];
+        const text = error ? 'missing note' : JSON.stringify(reply);
         result = {content: [{type: 'text', text}], isError: error};
     } else {
         throw Error(request.method);
@@ -72,6 +76,7 @@ class ObsidianMemoryTest(unittest.TestCase):
         self.configure()
         for action, target, tool, arguments in [
             ("search", "preferences", "search_notes", {"query": "preferences", "limit": 5}),
+            ("list", "wiki", "list_directory", {"path": "wiki"}),
             ("read", "Project.md", "read_note", {"path": "Project.md"}),
             ("save", "Project.md", "write_note", {"path": "Project.md", "mode": "append", "content": "blå\n"}),
         ]:
@@ -88,6 +93,35 @@ class ObsidianMemoryTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("missing note", result.stderr)
         self.assertEqual(result.stdout, "")
+
+    def test_revision_requires_a_single_exact_match(self):
+        self.configure()
+        result = self.run_memory("revise", "wiki/Project.md", body=json.dumps({"old": "blå", "new": "grön"}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        reply = json.loads(result.stdout)
+        self.assertEqual(reply["argv"], [str(self.root)])
+        self.assertEqual(reply["call"], {"name": "patch_note", "arguments": {
+            "path": "wiki/Project.md", "oldString": "blå", "newString": "grön", "replaceAll": False,
+        }})
+        stale = self.run_memory("revise", "wiki/Project.md", body=json.dumps({"old": "stale", "new": "grön"}))
+        self.assertNotEqual(stale.returncode, 0)
+        self.assertIn("No match", stale.stderr)
+        self.assertEqual(stale.stdout, "")
+
+    def test_mutations_reject_raw_sources_and_revisions_outside_wiki(self):
+        self.configure()
+        for action, path, body in [
+            ("save", " raw/Article.md ", "change"),
+            ("save", "Raw/Article.md", "change"),
+            ("save", "wiki/../raw/Article.md", "change"),
+            ("revise", "wiki/../Project.md", '{"old":"a","new":"b"}'),
+            ("revise", "Project.md", '{"old":"a","new":"b"}'),
+        ]:
+            with self.subTest(path=path):
+                result = self.run_memory(action, path, body=body)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("path", result.stderr)
+                self.assertEqual(result.stdout, "")
 
     def test_simultaneous_saves_preserve_both_entries(self):
         self.configure()
